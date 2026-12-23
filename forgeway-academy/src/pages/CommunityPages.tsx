@@ -70,9 +70,9 @@ export function DonorsPage() {
 const ROLES: { title: L3; when: L3; body: L3; photo: string }[] = [
   { title: L('Open house guide', '開放日引導', 'Guía de puertas abiertas'), when: L('Weekends, 3 hours', '週末，3 小時', 'Fines de semana, 3 horas'), body: L('Welcome visitors and lead shop tours.', '接待訪客並帶領工場導覽。', 'Recibe visitantes y guía recorridos.'), photo: 'campus-02-open-house' },
   { title: L('Shop mentor', '工場導師', 'Mentor de taller'), when: L('Evenings, weekly', '每週晚上', 'Tardes, semanal'), body: L('Graduates coach current students on shop skills.', '畢業生指導在校學生工場技能。', 'Egresados guían a estudiantes en el taller.'), photo: 'teacher-02-carpentry' },
-  { title: L('Community build crew', '社區建造隊', 'Cuadrilla comunitaria'), when: L('One Saturday a month', '每月一個週六', 'Un sábado al mes'), body: L('Build ramps and repair homes with students.', '與學生一起建造坡道、修繕住宅。', 'Construye rampas y repara viviendas.'), photo: 'campus-03-community-service' },
+  { title: L('Community build crew', '社區建造隊', 'Cuadrilla comunitaria'), when: L('One Saturday a month', '每月一個週六', 'Un sábado al mes'), body: L('Build ramps and repair homes with students.', '與學生一起建造坡道、修繕住宅。', 'Construye rampas y repara viviendas.'), photo: 'student-02-carpentry' },
   { title: L('Mock interview coach', '模擬面試教練', 'Coach de entrevistas'), when: L('Spring term', '春季學期', 'Periodo de primavera'), body: L('Employer volunteers run practice interviews.', '雇主志工進行模擬面試。', 'Voluntarios empleadores hacen entrevistas.'), photo: 'graduation-08-certificate-handshake' },
-  { title: L('Food packing helper', '食物分裝志工', 'Ayuda con alimentos'), when: L('Weekday mornings', '平日上午', 'Mañanas entre semana'), body: L('Sort and pack donated food for neighbors.', '為鄰居分裝捐贈食物。', 'Clasifica y empaca alimentos donados.'), photo: 'campus-03-community-service' },
+  { title: L('Food packing helper', '食物分裝志工', 'Ayuda con alimentos'), when: L('Weekday mornings', '平日上午', 'Mañanas entre semana'), body: L('Sort and pack donated food for neighbors.', '為鄰居分裝捐贈食物。', 'Clasifica y empaca alimentos donados.'), photo: 'student-09-culinary' },
   { title: L('Graduation day helper', '畢業典禮協助', 'Ayuda en graduación'), when: L('June and December', '六月與十二月', 'Junio y diciembre'), body: L('Help with seating, photos, and family welcome.', '協助座位、拍照與接待家屬。', 'Ayuda con asientos, fotos y bienvenida.'), photo: 'graduation-06-caps-toss' },
 ]
 
