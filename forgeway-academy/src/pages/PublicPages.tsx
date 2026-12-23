@@ -5,6 +5,7 @@ import { INDUSTRIES, PROGRAMS, programById } from '../data/programs'
 import { t } from '../i18n'
 import { useStore } from '../store'
 import type { IndustryId, StudentInfo } from '../types'
+import { COMMUNITY_PHOTO, GRADUATION_PHOTO, HERO_PHOTO, HERO_PHOTO_2, industryPhoto, programPhoto } from '../data/photos'
 
 export function HomePage() {
   const { state, loadSample } = useStore()
@@ -41,6 +42,10 @@ export function HomePage() {
           <p>{t(lang, 'how4')}</p>
         </div>
       </section>
+      <div className="hero-photos">
+        <img src={HERO_PHOTO} alt="Instructor demonstrating electrical wiring to trade school students" width={1200} height={675} fetchPriority="high" />
+        <img src={HERO_PHOTO_2} alt="Welding student at work while an instructor watches" width={1200} height={675} />
+      </div>
       <div className="stats">
         <div className="stat"><b>{PROGRAMS.length}</b><span>{t(lang, 'statPrograms')}</span></div>
         <div className="stat"><b>14</b><span>{t(lang, 'statCampuses')}</span></div>
@@ -48,6 +53,7 @@ export function HomePage() {
       </div>
       <section className="section two">
         <div>
+          <img className="campus-photo" src={GRADUATION_PHOTO} alt="Trade school graduates in caps and gowns holding diplomas" width={1200} height={675} loading="lazy" />
           <h2>{t(lang, 'campusTitle')}</h2>
           <p>{t(lang, 'campusLead')}</p>
           <p className="muted">{CAMPUSES[0].name[lang]} · Newark, NJ</p>
@@ -59,6 +65,19 @@ export function HomePage() {
           referrerPolicy="no-referrer-when-downgrade"
           src="https://maps.google.com/maps?q=Newark%20New%20Jersey&output=embed"
         />
+      </section>
+      <section className="section">
+        <div className="photo-strip">
+          <figure>
+            <img src={HERO_PHOTO} alt="Instructor teaching students at a training panel" width={1200} height={675} loading="lazy" />
+          </figure>
+          <figure>
+            <img src={COMMUNITY_PHOTO} alt="Students volunteering together at a community food bank" width={1000} height={750} loading="lazy" />
+          </figure>
+          <figure>
+            <img src={GRADUATION_PHOTO} alt="Graduates celebrating at commencement" width={1200} height={675} loading="lazy" />
+          </figure>
+        </div>
       </section>
     </div>
   )
@@ -117,11 +136,17 @@ export function CatalogPage() {
         if (!items.length) return null
         return (
           <section className="section" key={group.id}>
-            <h2>{group.name[lang]}</h2>
-            <p className="muted">{group.blurb[lang]}</p>
+            <div className="industry-head">
+              <img src={industryPhoto(group.id)} alt={group.name.en} width={1000} height={750} loading="lazy" />
+              <div>
+                <h2>{group.name[lang]}</h2>
+                <p className="muted">{group.blurb[lang]}</p>
+              </div>
+            </div>
             <div className="cards">
               {items.map((program) => (
                 <Link className="card program-card" key={program.id} to={`/programs/${program.id}`}>
+                  <img className="card-photo" src={programPhoto(program.id, program.industry)} alt={program.name.en} width={1000} height={750} loading="lazy" />
                   <span className="tag">{t(lang, 'sampleTag')}</span>
                   <h3>{program.name[lang]}</h3>
                   <p>{program.summary[lang]}</p>
@@ -157,6 +182,7 @@ export function ProgramPage() {
       <Link to="/programs">{t(lang, 'backCatalog')}</Link>
       <div className="kicker" style={{ marginTop: '0.8rem' }}>{t(lang, 'sampleTag')}</div>
       <h1>{program.name[lang]}</h1>
+      <img className="program-photo" src={programPhoto(program.id, program.industry)} alt={program.name.en} width={1000} height={750} />
       <p className="lead">{program.summary[lang]}</p>
       <div className="two">
         <div className="panel">
