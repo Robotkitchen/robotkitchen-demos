@@ -499,3 +499,19 @@ textarea, .field input, .field select { width: 100%; }
 .gallery-grid img, .page-banner, .event-card .card-photo, .staff-card .card-photo { height: auto; }
 .footer-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0.4rem 0 0.8rem; }
 .footer-links a { color: var(--yellow); }
+
+/* Student videos page */
+.video-grid { display: grid; gap: 0.9rem; grid-template-columns: 1fr; }
+.video-card { display: flex; flex-direction: column; gap: 0.4rem; }
+.video-card h3 { margin: 0.3rem 0 0; }
+.video-card p { margin: 0; }
+.video-player { display: block; width: 100%; border-radius: 0.8rem; background: var(--black); border: 2px solid var(--yellow); }
+.video-portrait { aspect-ratio: 9 / 16; max-height: 70vh; width: auto; max-width: 100%; margin: 0 auto; }
+.video-landscape { aspect-ratio: 16 / 9; }
+.hub-tile-link { background: var(--green); }
+@media (min-width: 700px) {
+  .video-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 1080px) {
+  .video-grid { grid-template-columns: repeat(3, 1fr); }
+}

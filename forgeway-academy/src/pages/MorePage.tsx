@@ -16,6 +16,8 @@ export function MorePage() {
     ['/student/canvas', t(lang, 'portalCanvas')],
     ['/programs', t(lang, 'navPrograms')],
     ['/enroll', t(lang, 'navEnroll')],
+    ['/instructor', lang === 'zh' ? '講師端' : lang === 'es' ? 'Lado del instructor' : 'Instructor side'],
+    ['/student/videos', lang === 'zh' ? '影片與教學' : lang === 'es' ? 'Videos y tutoriales' : 'Videos & tutorials'],
   ] as const
   return (
     <div className="page">

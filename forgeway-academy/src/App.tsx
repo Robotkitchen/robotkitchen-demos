@@ -18,6 +18,7 @@ import {
 } from './pages/StudentPages'
 import { MorePage } from './pages/MorePage'
 import { CanvasPage } from './pages/CanvasPage'
+import { VideosPage } from './pages/VideosPage'
 import { JobsPage } from './pages/JobsPage'
 import { AboutPage, ContactPage, EventsPage, StaffPage } from './pages/InfoPages'
 import { CoursesCatalogPage, CredentialsCatalogPage, OutcomesPage } from './pages/AcademicPages'
@@ -142,6 +143,7 @@ function Shell() {
         <Route path="/student/payments" element={<PaymentsPage />} />
         <Route path="/student/jobs" element={<JobsPage />} />
         <Route path="/student/more" element={<MorePage />} />
+        <Route path="/student/videos" element={<VideosPage />} />
         <Route path="/instructor" element={<InstructorPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/employer" element={<EmployerPage />} />
