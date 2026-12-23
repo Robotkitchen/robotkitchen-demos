@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { LANGS, t } from './i18n'
 import { CatalogPage, EnrollPage, HomePage, ProgramPage } from './pages/PublicPages'
@@ -39,6 +40,10 @@ function Shell() {
   const location = useLocation()
   const navigate = useNavigate()
   const studentNav = location.pathname.startsWith('/student')
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname])
 
   return (
     <div className="app-shell">
@@ -143,7 +148,7 @@ function Shell() {
           <p>
             <a href="https://robotkitchen.us" target="_blank" rel="noreferrer">{t(lang, 'footerCredit')}</a>
           </p>
-          <button className="btn-ghost" type="button" onClick={reset} style={{ color: '#f0dcc4', borderColor: '#6a5344' }}>
+          <button className="btn-ghost" type="button" onClick={reset}>
             {t(lang, 'resetDemo')}
           </button>
         </div>

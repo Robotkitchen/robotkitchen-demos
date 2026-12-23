@@ -8,6 +8,7 @@ import type { IndustryId, StudentInfo } from '../types'
 
 export function HomePage() {
   const { state, loadSample } = useStore()
+  const navigate = useNavigate()
   const lang = state.lang
   return (
     <div className="page">
@@ -19,7 +20,16 @@ export function HomePage() {
           <div className="actions">
             <Link className="btn" to="/enroll">{t(lang, 'heroCtaEnroll')}</Link>
             <Link className="btn-ghost" to="/programs">{t(lang, 'heroCtaCatalog')}</Link>
-            <button className="btn-teal" type="button" onClick={loadSample}>{t(lang, 'heroCtaPortal')}</button>
+            <button
+              className="btn-teal"
+              type="button"
+              onClick={() => {
+                loadSample()
+                navigate('/student')
+              }}
+            >
+              {t(lang, 'heroCtaPortal')}
+            </button>
           </div>
         </div>
         <div className="panel">

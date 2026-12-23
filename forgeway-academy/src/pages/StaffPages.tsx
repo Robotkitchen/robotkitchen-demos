@@ -120,7 +120,7 @@ export function AdminPage() {
           <tbody>
             {rows.map((campus) => (
               <tr key={campus.id}>
-                <td>{campus.state} · {campus.name[lang]}</td>
+                <td>{campus.state} · {campus.city}</td>
                 <td>{campus.enrolled}</td>
                 <td>{campus.attendance}%</td>
                 <td>{campus.graduation}%</td>
