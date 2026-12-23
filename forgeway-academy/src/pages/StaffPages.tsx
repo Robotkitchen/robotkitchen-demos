@@ -5,6 +5,8 @@ import { WELD_SKILLS } from '../data/portal'
 import { programById } from '../data/programs'
 import { t } from '../i18n'
 import { useStore } from '../store'
+import { PageBanner, PhotoStrip } from '../components/PhotoStrip'
+import { CAMPUS_PHOTOS, GRADUATION_PHOTOS, TEACHER_PHOTOS, r2photo } from '../data/gallery'
 
 export function InstructorPage() {
   const { state, setAttendance, saveAttendance, setSkill } = useStore()
@@ -16,6 +18,7 @@ export function InstructorPage() {
       <h1>{t(lang, 'instructorTitle')}</h1>
       <p className="lead">{t(lang, 'instructorLead')}</p>
       <p>{t(lang, 'classWelding')} · {t(lang, 'instructorName')}</p>
+      <PageBanner src={r2photo('teacher-01-welding')} alt="Welding instructor coaching two students" />
       <div className="actions">
         <button className={tab === 'attendance' ? 'btn' : 'btn-ghost'} type="button" onClick={() => setTab('attendance')}>{t(lang, 'takeAttendance')}</button>
         <button className={tab === 'skills' ? 'btn' : 'btn-ghost'} type="button" onClick={() => setTab('skills')}>{t(lang, 'skillAssess')}</button>
@@ -93,6 +96,7 @@ export function AdminPage() {
       <span className="tag">{t(lang, 'sampleTag')}</span>
       <h1>{t(lang, 'adminTitle')}</h1>
       <p className="lead">{t(lang, 'adminLead')}</p>
+      <PageBanner src={r2photo('campus-01-workshop-exterior')} alt="Students walking to the training workshop building" />
       <div className="field">
         <label htmlFor="campus">{t(lang, 'allStates')}</label>
         <select id="campus" value={campusId} onChange={(e) => setCampusId(e.target.value)}>
@@ -101,6 +105,15 @@ export function AdminPage() {
             <option key={campus.id} value={campus.id}>{campus.state} · {campus.city}</option>
           ))}
         </select>
+      </div>
+      <div className="state-grid">
+        {CAMPUSES.map((campus) => (
+          <button type="button" key={campus.id} className={'state-tile' + (campusId === campus.id ? ' active' : '')} onClick={() => setCampusId(campusId === campus.id ? 'all' : campus.id)}>
+            <b>{campus.state}</b>
+            <span>{campus.city}</span>
+            <small>{campus.enrolled.toLocaleString()}</small>
+          </button>
+        ))}
       </div>
       <div className="stats">
         <div className="stat"><b>{totals.enrolled.toLocaleString()}</b><span>{t(lang, 'enrollment')}</span></div>
@@ -129,6 +142,7 @@ export function AdminPage() {
           </tbody>
         </table>
       </div>
+      <PhotoStrip items={[GRADUATION_PHOTOS[4], TEACHER_PHOTOS[4], CAMPUS_PHOTOS[3]]} />
     </div>
   )
 }
@@ -150,6 +164,7 @@ export function EmployerPage() {
       <span className="tag">{t(lang, 'sampleTag')}</span>
       <h1>{t(lang, 'employerTitle')}</h1>
       <p className="lead">{t(lang, 'employerLead')}</p>
+      <PageBanner src={r2photo('graduation-05-group-portrait')} alt="Graduating class group portrait" />
       <input className="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t(lang, 'searchGrads')} />
       <div className="cards" style={{ marginTop: '0.8rem' }}>
         {hits.map((grad) => {

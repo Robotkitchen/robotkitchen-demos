@@ -16,6 +16,8 @@ import { programById } from '../data/programs'
 import { t } from '../i18n'
 import { useStore } from '../store'
 import type { TaskStatus } from '../types'
+import { PageBanner } from '../components/PhotoStrip'
+import { r2photo } from '../data/gallery'
 
 function NeedEnroll() {
   const { state, loadSample } = useStore()
@@ -65,6 +67,7 @@ export function StudentHome() {
       <h1>{t(lang, 'welcomeBack')}, {state.student.firstName}</h1>
       <p className="lead">{t(lang, 'oneAppLead')}</p>
       <p className="muted">{program?.name[lang]} · {state.student.startTerm}</p>
+      <PageBanner src={r2photo('student-01-welding')} alt="Welding student lifting her helmet beside a steel workbench" />
 
       <section className="section">
         <h2>{t(lang, 'progressGlance')}</h2>
@@ -499,55 +502,6 @@ export function PaymentsPage() {
           <p>{t(lang, 'exampleTuitionValue')}</p>
           <p>{t(lang, 'paymentDue')}</p>
         </div>
-      </div>
-    </div>
-  )
-}
-
-const JOBS = [
-  { id: 'j1', title: { en: 'Shop welder, day shift', zh: '工場焊接，日班', es: 'Soldador de taller, turno de día' }, place: 'Newark, NJ', pay: '$24/hr example' },
-  { id: 'j2', title: { en: 'Fabrication apprentice', zh: '加工學徒', es: 'Aprendiz de fabricación' }, place: 'Jersey City, NJ', pay: '$21/hr example' },
-]
-
-export function JobsPage() {
-  const { state } = useStore()
-  const lang = state.lang
-  const [saved, setSaved] = useState<string[]>([])
-  if (!state.enrolled) return <NeedEnroll />
-  const program = programById(state.student.programId)
-  return (
-    <div className="page">
-      <h1>{t(lang, 'jobsTitle')}</h1>
-      <p className="lead">{t(lang, 'jobsLead')}</p>
-      <p className="muted">{program?.credential[lang]}</p>
-      <div className="cards">
-        {JOBS.map((job) => (
-          <div className="card" key={job.id}>
-            <span className="tag">{t(lang, 'sampleTag')}</span>
-            <h3>{job.title[lang]}</h3>
-            <p>{job.place} · {job.pay}</p>
-            <button className="mini" type="button" onClick={() => setSaved((current) => current.includes(job.id) ? current : [...current, job.id])}>
-              {saved.includes(job.id) ? t(lang, 'interestSaved') : t(lang, 'applyDemo')}
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-export function CanvasPage() {
-  const { state } = useStore()
-  const lang = state.lang
-  const program = programById(state.student.programId)
-  if (!state.enrolled) return <NeedEnroll />
-  return (
-    <div className="page">
-      <h1>{t(lang, 'canvasTitle')}</h1>
-      <p className="lead">{t(lang, 'canvasLead')}</p>
-      <div className="panel">
-        <p>{program?.name[lang]} · {program?.canvas}</p>
-        <p>{state.canvasSynced ? t(lang, 'canvasDone') : t(lang, 'canvasTitle')}</p>
       </div>
     </div>
   )

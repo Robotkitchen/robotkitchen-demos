@@ -1,17 +1,15 @@
 import { useEffect } from 'react'
-import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { LANGS, t } from './i18n'
 import { CatalogPage, EnrollPage, HomePage, ProgramPage } from './pages/PublicPages'
 import {
   AttendancePage,
-  CanvasPage,
   ChecklistPage,
   ConnectPage,
   CourseDashPage,
   CoursesPage,
   CredentialsPage,
   GradesPage,
-  JobsPage,
   PaymentsPage,
   PortfolioPage,
   SchedulePage,
@@ -19,6 +17,12 @@ import {
   SupportPage,
 } from './pages/StudentPages'
 import { MorePage } from './pages/MorePage'
+import { CanvasPage } from './pages/CanvasPage'
+import { JobsPage } from './pages/JobsPage'
+import { AboutPage, ContactPage, EventsPage, StaffPage } from './pages/InfoPages'
+import { CoursesCatalogPage, CredentialsCatalogPage, OutcomesPage } from './pages/AcademicPages'
+import { DonorsPage, VolunteerPage } from './pages/CommunityPages'
+import { GalleryPage } from './pages/GalleryPage'
 import { AdminPage, EmployerPage, GraduatePage, InstructorPage } from './pages/StaffPages'
 import { useStore } from './store'
 import type { Role } from './types'
@@ -91,10 +95,20 @@ function Shell() {
           <NavLink to="/" end>{t(lang, 'navHome')}</NavLink>
           <NavLink to="/programs">{t(lang, 'navPrograms')}</NavLink>
           <NavLink to="/enroll">{t(lang, 'navEnroll')}</NavLink>
+          <NavLink to="/about">{lang === 'zh' ? '關於' : lang === 'es' ? 'Nosotros' : 'About'}</NavLink>
+          <NavLink to="/gallery">{lang === 'zh' ? '照片集' : lang === 'es' ? 'Galería' : 'Gallery'}</NavLink>
           <NavLink to="/student">{t(lang, 'navPortal')}</NavLink>
           <NavLink to="/instructor">{t(lang, 'roleInstructor')}</NavLink>
           <NavLink to="/admin">{t(lang, 'roleAdmin')}</NavLink>
           <NavLink to="/employer">{t(lang, 'roleEmployer')}</NavLink>
+          <NavLink to="/events">{lang === 'zh' ? '活動' : lang === 'es' ? 'Eventos' : 'Events'}</NavLink>
+          <NavLink to="/staff">{lang === 'zh' ? '師資與董事' : lang === 'es' ? 'Personal' : 'Staff'}</NavLink>
+          <NavLink to="/contact">{lang === 'zh' ? '聯絡' : lang === 'es' ? 'Contacto' : 'Contact'}</NavLink>
+          <NavLink to="/courses">{lang === 'zh' ? '課程' : lang === 'es' ? 'Cursos' : 'Courses'}</NavLink>
+          <NavLink to="/credentials">{lang === 'zh' ? '證照' : lang === 'es' ? 'Credenciales' : 'Credentials'}</NavLink>
+          <NavLink to="/outcomes">{lang === 'zh' ? '就業成果' : lang === 'es' ? 'Resultados' : 'Outcomes'}</NavLink>
+          <NavLink to="/donors">{lang === 'zh' ? '捐助者' : lang === 'es' ? 'Donantes' : 'Donors'}</NavLink>
+          <NavLink to="/volunteer">{lang === 'zh' ? '志工' : lang === 'es' ? 'Voluntariado' : 'Volunteer'}</NavLink>
         </nav>
       </header>
 
@@ -103,6 +117,16 @@ function Shell() {
         <Route path="/programs" element={<CatalogPage />} />
         <Route path="/programs/:id" element={<ProgramPage />} />
         <Route path="/enroll" element={<EnrollPage />} />
+        <Route path="/gallery" element={<GalleryPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/staff" element={<StaffPage />} />
+        <Route path="/events" element={<EventsPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/courses" element={<CoursesCatalogPage />} />
+        <Route path="/credentials" element={<CredentialsCatalogPage />} />
+        <Route path="/outcomes" element={<OutcomesPage />} />
+        <Route path="/donors" element={<DonorsPage />} />
+        <Route path="/volunteer" element={<VolunteerPage />} />
         <Route path="/student" element={<StudentHome />} />
         <Route path="/student/checklist" element={<ChecklistPage />} />
         <Route path="/student/courses" element={<CoursesPage />} />
@@ -145,6 +169,19 @@ function Shell() {
       <footer className="footer">
         <div className="footer-inner">
           <p>{t(lang, 'footerNote')}</p>
+          <nav className="footer-links" aria-label="Site">
+            <Link to="/about">{lang === 'zh' ? '關於' : lang === 'es' ? 'Nosotros' : 'About'}</Link>
+            <Link to="/programs">{lang === 'zh' ? '學程' : lang === 'es' ? 'Programas' : 'Programs'}</Link>
+            <Link to="/courses">{lang === 'zh' ? '課程' : lang === 'es' ? 'Cursos' : 'Courses'}</Link>
+            <Link to="/credentials">{lang === 'zh' ? '證照' : lang === 'es' ? 'Credenciales' : 'Credentials'}</Link>
+            <Link to="/outcomes">{lang === 'zh' ? '就業成果' : lang === 'es' ? 'Resultados' : 'Outcomes'}</Link>
+            <Link to="/events">{lang === 'zh' ? '活動' : lang === 'es' ? 'Eventos' : 'Events'}</Link>
+            <Link to="/staff">{lang === 'zh' ? '師資與董事' : lang === 'es' ? 'Personal' : 'Staff'}</Link>
+            <Link to="/volunteer">{lang === 'zh' ? '志工' : lang === 'es' ? 'Voluntariado' : 'Volunteer'}</Link>
+            <Link to="/donors">{lang === 'zh' ? '捐助者' : lang === 'es' ? 'Donantes' : 'Donors'}</Link>
+            <Link to="/gallery">{lang === 'zh' ? '照片集' : lang === 'es' ? 'Galería' : 'Gallery'}</Link>
+            <Link to="/contact">{lang === 'zh' ? '聯絡' : lang === 'es' ? 'Contacto' : 'Contact'}</Link>
+          </nav>
           <p>
             <a href="https://robotkitchen.us" target="_blank" rel="noreferrer">{t(lang, 'footerCredit')}</a>
           </p>

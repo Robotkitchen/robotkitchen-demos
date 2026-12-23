@@ -5,7 +5,10 @@ import { INDUSTRIES, PROGRAMS, programById } from '../data/programs'
 import { t } from '../i18n'
 import { useStore } from '../store'
 import type { IndustryId, StudentInfo } from '../types'
-import { COMMUNITY_PHOTO, GRADUATION_PHOTO, HERO_PHOTO, HERO_PHOTO_2, industryPhoto, programPhoto } from '../data/photos'
+import { GRADUATION_PHOTO, industryPhoto, programPhoto } from '../data/photos'
+import { CAMPUS_PHOTOS, GRADUATION_PHOTOS, STUDENT_PHOTOS, TEACHER_PHOTOS, r2photo } from '../data/gallery'
+import { PhotoStrip } from '../components/PhotoStrip'
+import { ProgramCourses } from './AcademicPages'
 
 export function HomePage() {
   const { state, loadSample } = useStore()
@@ -43,8 +46,8 @@ export function HomePage() {
         </div>
       </section>
       <div className="hero-photos">
-        <img src={HERO_PHOTO} alt="Instructor demonstrating electrical wiring to trade school students" width={1200} height={675} fetchPriority="high" />
-        <img src={HERO_PHOTO_2} alt="Welding student at work while an instructor watches" width={1200} height={675} />
+        <img src={r2photo('teacher-05-hvac')} alt="HVAC instructor coaching students at an open furnace" width={1152} height={864} fetchPriority="high" />
+        <img src={r2photo('student-01-welding')} alt="Welding student lifting her helmet beside a steel workbench" width={1152} height={864} />
       </div>
       <div className="stats">
         <div className="stat"><b>{PROGRAMS.length}</b><span>{t(lang, 'statPrograms')}</span></div>
@@ -66,19 +69,11 @@ export function HomePage() {
           src="https://maps.google.com/maps?q=Newark%20New%20Jersey&output=embed"
         />
       </section>
-      <section className="section">
-        <div className="photo-strip">
-          <figure>
-            <img src={HERO_PHOTO} alt="Instructor teaching students at a training panel" width={1200} height={675} loading="lazy" />
-          </figure>
-          <figure>
-            <img src={COMMUNITY_PHOTO} alt="Students volunteering together at a community food bank" width={1000} height={750} loading="lazy" />
-          </figure>
-          <figure>
-            <img src={GRADUATION_PHOTO} alt="Graduates celebrating at commencement" width={1200} height={675} loading="lazy" />
-          </figure>
-        </div>
-      </section>
+      <PhotoStrip
+        title={lang === 'zh' ? 'Forgeway 的日常生活' : lang === 'es' ? 'La vida en Forgeway' : 'Life at Forgeway'}
+        more={{ to: '/gallery', label: lang === 'zh' ? '查看全部 60 張照片' : lang === 'es' ? 'Ver las 60 fotos' : 'See all 60 photos' }}
+        items={[STUDENT_PHOTOS[2], TEACHER_PHOTOS[1], GRADUATION_PHOTOS[5], CAMPUS_PHOTOS[1], STUDENT_PHOTOS[8], TEACHER_PHOTOS[10], GRADUATION_PHOTOS[4], CAMPUS_PHOTOS[0]]}
+      />
     </div>
   )
 }
@@ -201,6 +196,7 @@ export function ProgramPage() {
           <Link className="btn" to={`/enroll?program=${program.id}`}>{t(lang, 'enrollThis')}</Link>
         </div>
       </div>
+      <ProgramCourses program={program} />
     </div>
   )
 }
