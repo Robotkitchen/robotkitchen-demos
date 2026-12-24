@@ -14,7 +14,7 @@ import { buildCadAssembly, CAD_PARAMS, getDefaultParams } from './cad/models';
 import { DEFAULT_MODIFIERS } from './cad/modifiers';
 import { parsePrompt } from './cad/promptParser';
 import { exportDXF, exportGLB, exportOBJ, exportPythonScript, exportSTL } from './cad/exporters';
-import { Viewport3D, ViewportHandle } from './components/Viewport3D';
+import { Viewport3D, ViewportHandle, PenInfo } from './components/Viewport3D';
 
 export default function App() {
   const [lang, setLang] = useState<Lang>('zh');
@@ -30,6 +30,17 @@ export default function App() {
   const [symmetryX, setSymmetryX] = useState<boolean>(true);
   const [sculptPointerMode, setSculptPointerMode] = useState<'draw' | 'orbit'>('draw');
   const [undoCount, setUndoCount] = useState<number>(0);
+
+  // Apple Pencil / stylus
+  const [penOnlySculpt, setPenOnlySculpt] = useState<boolean>(false);
+  const penOnlyUserSet = useRef<boolean>(false);
+  const [pressureToStrength, setPressureToStrength] = useState<boolean>(true);
+  const [pressureToSize, setPressureToSize] = useState<boolean>(true);
+  const [penInfo, setPenInfo] = useState<PenInfo>({ penDetected: false, pressure: 0, drawing: false, pointerType: '' });
+  const handlePenInfo = (info: PenInfo) => {
+    setPenInfo(info);
+    if (info.penDetected && !penOnlyUserSet.current) setPenOnlySculpt(true);
+  };
 
   const [cadModel, setCadModel] = useState<CadModelId>('magsafe');
   const [paramsByModel, setParamsByModel] = useState<Record<CadModelId, ParamValues>>({
@@ -181,6 +192,10 @@ export default function App() {
             brushStrength={brushStrength}
             symmetryX={symmetryX}
             sculptPointerMode={sculptPointerMode}
+            penOnlySculpt={penOnlySculpt}
+            pressureToStrength={pressureToStrength}
+            pressureToSize={pressureToSize}
+            onPenInfo={handlePenInfo}
             assembly={assembly}
             modifiers={modifiers}
             explode={explode}
@@ -217,6 +232,28 @@ export default function App() {
             <div className="hud-row"><span className="hud-k">{L.hudPrint}</span><span className="hud-v">{Math.floor(stats.printTimeMin / 60)}h {stats.printTimeMin % 60}m · ${stats.filamentCostUsd}</span></div>
             <div className="hud-row"><span className="hud-k">{L.hudVerts}</span><span className="hud-v">{stats.vertexCount.toLocaleString()}</span></div>
           </div>
+
+          {workspaceMode === 'sculpt' && (
+            <div className={'pencil-badge' + (penInfo.penDetected ? ' detected' : '')} data-testid="pencil-badge">
+              <div className="pencil-badge-title">
+                <span className="pencil-dot" />
+                {penInfo.penDetected ? L.pencilDetected : L.pencilReady}
+              </div>
+              <div className="pencil-meter-row">
+                <span>{L.pencilPressure}</span>
+                <div className="pencil-meter"><div className="pencil-meter-fill" style={{ width: Math.round(penInfo.pressure * 100) + '%' }} /></div>
+                <span className="pencil-pct" data-testid="pencil-pressure">{Math.round(penInfo.pressure * 100)}%</span>
+              </div>
+              <button
+                type="button"
+                data-testid="pen-only-toggle"
+                className={'toggle-pill ' + (penOnlySculpt ? 'on' : '')}
+                onClick={() => { penOnlyUserSet.current = true; setPenOnlySculpt((v) => !v); }}
+              >
+                {L.penOnly}: {penOnlySculpt ? 'ON' : 'OFF'}
+              </button>
+            </div>
+          )}
 
           {stressMode && (
             <div className="stress-legend" data-testid="stress-legend">
@@ -328,6 +365,18 @@ export default function App() {
                   </div>
                   <div style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.45 }}>{L.sculptTip}</div>
                 </div>
+
+                <div className="section-card" data-testid="pencil-card">
+                  <div className="section-title">
+                    <span>{L.pencilTitle}</span>
+                    <span style={{ fontSize: 10.5, color: penInfo.penDetected ? '#34d399' : '#94a3b8' }}>{penInfo.penDetected ? L.pencilDetected : L.pencilReady}</span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <button type="button" data-testid="pen-only-toggle-panel" className={'toggle-pill ' + (penOnlySculpt ? 'on' : '')} onClick={() => { penOnlyUserSet.current = true; setPenOnlySculpt((v) => !v); }}>{L.penOnly}: {penOnlySculpt ? 'ON' : 'OFF'}</button>
+                    <button type="button" data-testid="pressure-strength-toggle" className={'toggle-pill ' + (pressureToStrength ? 'on' : '')} onClick={() => setPressureToStrength((v) => !v)}>{L.pressureStrength}: {pressureToStrength ? 'ON' : 'OFF'}</button>
+                    <button type="button" data-testid="pressure-size-toggle" className={'toggle-pill ' + (pressureToSize ? 'on' : '')} onClick={() => setPressureToSize((v) => !v)}>{L.pressureSize}: {pressureToSize ? 'ON' : 'OFF'}</button>
+                  </div>
+                  <div style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.45 }}>{L.pencilHint}</div>                </div>
               </>
             )}
 

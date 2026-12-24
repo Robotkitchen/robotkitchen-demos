@@ -20,6 +20,13 @@ export interface ViewportHandle {
   setCameraPreset: (preset: CameraPreset) => void;
 }
 
+export interface PenInfo {
+  penDetected: boolean;
+  pressure: number;
+  drawing: boolean;
+  pointerType: string;
+}
+
 interface Viewport3DProps {
   workspaceMode: WorkspaceMode;
   sculptBase: SculptBaseId;
@@ -29,6 +36,10 @@ interface Viewport3DProps {
   brushStrength: number;
   symmetryX: boolean;
   sculptPointerMode: 'draw' | 'orbit';
+  penOnlySculpt: boolean;
+  pressureToStrength: boolean;
+  pressureToSize: boolean;
+  onPenInfo?: (info: PenInfo) => void;
   assembly: CadAssembly;
   modifiers: ModifierStackState;
   explode: number;
@@ -275,36 +286,83 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
       return hits.length > 0 ? hits[0] : null;
     };
 
-    const updateCursor = (hit: THREE.Intersection | null) => {
+    const activeTouchIds = new Set<number>();
+    let sculptPointerId = -1;
+    let sculptPointerType = '';
+    let lastPenInfo: PenInfo = { penDetected: false, pressure: 0, drawing: false, pointerType: '' };
+    let penDetected = false;
+
+    const emitPenInfo = (info: Partial<PenInfo>) => {
+      const next = { ...lastPenInfo, ...info, penDetected };
+      if (
+        next.pressure === lastPenInfo.pressure && next.drawing === lastPenInfo.drawing &&
+        next.pointerType === lastPenInfo.pointerType && next.penDetected === lastPenInfo.penDetected
+      ) return;
+      lastPenInfo = next;
+      propsRef.current.onPenInfo?.(next);
+    };
+
+    // Pressure 0..1; mouse and devices reporting 0 fall back to 0.5
+    const readPressure = (ev: PointerEvent) => {
+      if (ev.pointerType === 'mouse') return 0.5;
+      const pr = ev.pressure;
+      if (!pr || pr <= 0) return 0.5;
+      return Math.max(0.02, Math.min(1, pr));
+    };
+
+    const brushFor = (ev: PointerEvent) => {
+      const p = propsRef.current;
+      const pr = readPressure(ev);
+      const isPen = ev.pointerType === 'pen';
+      const strength = isPen && p.pressureToStrength ? p.brushStrength * (0.2 + 0.8 * pr) : p.brushStrength;
+      const radius = isPen && p.pressureToSize ? p.brushRadius * (0.45 + 0.55 * pr) : p.brushRadius;
+      return { strength, radius, pressure: pr };
+    };
+
+    // Should this pointer sculpt (vs. orbit)?
+    const wantsSculpt = (ev: PointerEvent) => {
+      const p = propsRef.current;
+      if (p.workspaceMode !== 'sculpt') return false;
+      if (ev.pointerType === 'pen') return true; // Apple Pencil always sculpts in ZBrush mode
+      if (ev.pointerType === 'touch') {
+        if (p.penOnlySculpt) return false; // palm rejection: fingers orbit / pinch / pan
+        return p.sculptPointerMode === 'draw';
+      }
+      // mouse: left button sculpts unless Orbit mode is chosen
+      return p.sculptPointerMode === 'draw';
+    };
+
+    const updateCursor = (hit: THREE.Intersection | null, ev?: PointerEvent) => {
       const ring = cursorRingRef.current;
       if (!ring) return;
       const p = propsRef.current;
-      if (!hit || p.workspaceMode !== 'sculpt' || p.sculptPointerMode !== 'draw') {
+      const allowed = ev ? wantsSculpt(ev) || (p.workspaceMode === 'sculpt' && ev.pointerType === 'pen') : p.sculptPointerMode === 'draw';
+      if (!hit || p.workspaceMode !== 'sculpt' || !allowed) {
         ring.visible = false;
         return;
       }
       ring.visible = true;
-      ring.scale.setScalar(p.brushRadius);
+      ring.scale.setScalar(ev ? brushFor(ev).radius : p.brushRadius);
       const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize() : new THREE.Vector3(0, 0, 1);
       ring.position.copy(hit.point).addScaledVector(normal, 0.35);
       ring.lookAt(ring.position.clone().add(normal));
     };
 
-    const doStroke = (hit: THREE.Intersection) => {
+    const doStroke = (hit: THREE.Intersection, ev: PointerEvent) => {
       const mesh = sculptMeshRef.current;
       if (!mesh || !sculptBasePosRef.current) return;
       const p = propsRef.current;
+      const b = brushFor(ev);
       const localPt = mesh.worldToLocal(hit.point.clone());
       const localNorm = hit.face ? hit.face.normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
-      // Sculpt directly onto the mesh geometry, then sync basePositions if no modifiers active
       applySculptStroke(
         mesh.geometry,
         sculptAdjRef.current,
         localPt,
         localNorm,
         p.sculptBrush,
-        p.brushRadius,
-        p.brushStrength,
+        b.radius,
+        b.strength,
         p.symmetryX
       );
       if (!hasActiveModifiers(p.modifiers)) {
@@ -315,45 +373,103 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
       }
     };
 
+    const dom = renderer.domElement;
+
+    // Capture phase: decide before OrbitControls (bubble phase) sees the event.
     const onPointerDown = (ev: PointerEvent) => {
-      const p = propsRef.current;
-      if (p.workspaceMode !== 'sculpt' || p.sculptPointerMode !== 'draw' || ev.button !== 0) return;
+      if (ev.pointerType === 'pen') penDetected = true;
+      if (ev.pointerType === 'touch') activeTouchIds.add(ev.pointerId);
+      if (propsRef.current.workspaceMode !== 'sculpt') return;
+
+      if (isSculptingRef.current) {
+        // Palm / extra finger landing during a pen or sculpt stroke: ignore it, keep orbit locked.
+        if (ev.pointerId !== sculptPointerId) {
+          controls.enabled = false;
+          ev.stopPropagation();
+        }
+        return;
+      }
+
+      if (ev.button !== 0 && ev.pointerType !== 'touch') return;
+      if (!wantsSculpt(ev)) return;
+      // Second finger while orbiting should pinch-zoom, not sculpt
+      if (ev.pointerType === 'touch' && activeTouchIds.size > 1) return;
       const hit = getHit(ev);
       if (!hit) return;
+
       isSculptingRef.current = true;
+      sculptPointerId = ev.pointerId;
+      sculptPointerType = ev.pointerType;
       controls.enabled = false;
+      // Only capture real hardware pointers; synthetic events have no active pointer id.
+      if (ev.isTrusted) { try { dom.setPointerCapture(ev.pointerId); } catch { /* ignore */ } }
       if (sculptMeshRef.current) {
         const snap = new Float32Array(sculptMeshRef.current.geometry.attributes.position.array as Float32Array);
         sculptUndoRef.current.push(snap);
         if (sculptUndoRef.current.length > 25) sculptUndoRef.current.shift();
-        p.onUndoCountChange(sculptUndoRef.current.length);
+        propsRef.current.onUndoCountChange(sculptUndoRef.current.length);
       }
-      doStroke(hit);
-      updateCursor(hit);
+      doStroke(hit, ev);
+      updateCursor(hit, ev);
+      emitPenInfo({ pressure: readPressure(ev), drawing: true, pointerType: ev.pointerType });
     };
 
     const onPointerMove = (ev: PointerEvent) => {
       const p = propsRef.current;
+      if (ev.pointerType === 'pen') penDetected = true;
       if (p.workspaceMode !== 'sculpt') { updateCursor(null); return; }
-      const hit = getHit(ev);
-      updateCursor(hit);
-      if (isSculptingRef.current && hit) {
-        doStroke(hit);
-      }
-    };
 
-    const onPointerUp = () => {
       if (isSculptingRef.current) {
-        isSculptingRef.current = false;
-        controls.enabled = true;
-        computeAndEmitStats();
+        if (ev.pointerId !== sculptPointerId) return; // ignore palm movement mid-stroke
+        // Use coalesced samples so fast Apple Pencil strokes stay continuous
+        let samples: PointerEvent[] = [ev];
+        try {
+          const co = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
+          if (co && co.length > 0) samples = co;
+        } catch { /* ignore */ }
+        let lastHit: THREE.Intersection | null = null;
+        for (const s of samples) {
+          const h = getHit(s);
+          if (h) { doStroke(h, s); lastHit = h; }
+        }
+        updateCursor(lastHit ?? getHit(ev), ev);
+        emitPenInfo({ pressure: readPressure(ev), drawing: true, pointerType: ev.pointerType });
+        return;
       }
+
+      const hit = getHit(ev);
+      updateCursor(hit, ev);
+      if (ev.pointerType === 'pen') emitPenInfo({ pressure: ev.buttons ? readPressure(ev) : 0, drawing: false, pointerType: 'pen' });
     };
 
-    const dom = renderer.domElement;
-    dom.addEventListener('pointerdown', onPointerDown);
-    dom.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+    const endStroke = (ev: PointerEvent) => {
+      if (ev.pointerType === 'touch') activeTouchIds.delete(ev.pointerId);
+      if (!isSculptingRef.current || ev.pointerId !== sculptPointerId) return;
+      isSculptingRef.current = false;
+      sculptPointerId = -1;
+      controls.enabled = true;
+      computeAndEmitStats();
+      emitPenInfo({ pressure: 0, drawing: false, pointerType: sculptPointerType });
+    };
+
+    const onPointerLeave = (ev: PointerEvent) => {
+      if (!isSculptingRef.current) updateCursor(null);
+      if (ev.pointerType === 'pen' && !isSculptingRef.current) emitPenInfo({ pressure: 0, drawing: false });
+    };
+
+    const preventGesture = (e: Event) => e.preventDefault();
+
+    dom.style.touchAction = 'none';
+    dom.style.userSelect = 'none';
+    (dom.style as unknown as Record<string, string>).webkitUserSelect = 'none';
+    (dom.style as unknown as Record<string, string>).webkitTouchCallout = 'none';
+
+    dom.addEventListener('pointerdown', onPointerDown, true);
+    dom.addEventListener('pointermove', onPointerMove, true);
+    dom.addEventListener('pointerleave', onPointerLeave);
+    dom.addEventListener('contextmenu', preventGesture);
+    window.addEventListener('pointerup', endStroke);
+    window.addEventListener('pointercancel', endStroke);
 
     const onResize = () => {
       if (!el) return;
@@ -377,9 +493,12 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
-      dom.removeEventListener('pointerdown', onPointerDown);
-      dom.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
+      dom.removeEventListener('pointerdown', onPointerDown, true);
+      dom.removeEventListener('pointermove', onPointerMove, true);
+      dom.removeEventListener('pointerleave', onPointerLeave);
+      dom.removeEventListener('contextmenu', preventGesture);
+      window.removeEventListener('pointerup', endStroke);
+      window.removeEventListener('pointercancel', endStroke);
       controls.dispose();
       renderer.dispose();
       if (dom.parentNode === el) el.removeChild(dom);
