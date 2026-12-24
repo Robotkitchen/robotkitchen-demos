@@ -7,8 +7,9 @@ import {
 } from '../types';
 import { computeGeometryVolumeCm3, createMatCapTexture } from '../cad/materials';
 import {
-  applySculptStroke, buildAdjacency, createBustGeometry,
+  applySculptDab, beginMoveGrab, applyMoveGrab, buildAdjacency, createBustGeometry,
   createClaySphereGeometry, createOrganicTorusGeometry, createSculptMeshFromCad,
+  subdivideMidpoint, globalRelax, unfoldFlippedFaces, GrabState,
 } from '../cad/sculptEngine';
 import { applyModifierStack, hasActiveModifiers } from '../cad/modifiers';
 import { paintStressHeatmap } from '../cad/stress';
@@ -18,6 +19,8 @@ export interface ViewportHandle {
   undoSculpt: () => void;
   resetSculpt: () => void;
   setCameraPreset: (preset: CameraPreset) => void;
+  subdivideSculpt: () => 'ok' | 'limit' | 'na';
+  relaxSculpt: () => void;
 }
 
 export interface PenInfo {
@@ -88,7 +91,8 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
   const sculptBasePosRef = useRef<Float32Array | null>(null);
   const sculptOriginalPosRef = useRef<Float32Array | null>(null);
   const sculptAdjRef = useRef<number[][]>([]);
-  const sculptUndoRef = useRef<Float32Array[]>([]);
+  const sculptUndoRef = useRef<{ geo: THREE.BufferGeometry; base: Float32Array }[]>([]);
+  const sculptOriginalGeoRef = useRef<THREE.BufferGeometry | null>(null);
   const cursorRingRef = useRef<THREE.Mesh | null>(null);
   const isSculptingRef = useRef(false);
 
@@ -158,15 +162,53 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
       const mesh = sculptMeshRef.current;
       if (!mesh || sculptUndoRef.current.length === 0) return;
       const prev = sculptUndoRef.current.pop()!;
-      sculptBasePosRef.current = new Float32Array(prev);
+      mesh.geometry.dispose();
+      mesh.geometry = prev.geo.clone();
+      if (sculptWireRef.current) sculptWireRef.current.geometry = mesh.geometry;
+      sculptAdjRef.current = buildAdjacency(mesh.geometry);
+      sculptBasePosRef.current = new Float32Array(prev.base);
       applyModifierStack(mesh.geometry, sculptBasePosRef.current, propsRef.current.modifiers);
+      propsRef.current.onUndoCountChange(sculptUndoRef.current.length);
+      computeAndEmitStats();
+    },
+    subdivideSculpt: () => {
+      const mesh = sculptMeshRef.current;
+      if (!mesh || propsRef.current.workspaceMode !== 'sculpt') return 'na';
+      if (hasActiveModifiers(propsRef.current.modifiers)) return 'na';
+      const sub = subdivideMidpoint(mesh.geometry);
+      if (!sub) return 'limit';
+      sculptUndoRef.current.push({ geo: mesh.geometry.clone(), base: new Float32Array(sculptBasePosRef.current ?? (mesh.geometry.attributes.position.array as Float32Array)) });
+      if (sculptUndoRef.current.length > 25) sculptUndoRef.current.shift();
+      mesh.geometry.dispose();
+      mesh.geometry = sub;
+      if (sculptWireRef.current) sculptWireRef.current.geometry = sub;
+      sculptAdjRef.current = buildAdjacency(sub);
+      sculptBasePosRef.current = new Float32Array(sub.attributes.position.array as Float32Array);
+      propsRef.current.onUndoCountChange(sculptUndoRef.current.length);
+      computeAndEmitStats();
+      return 'ok';
+    },
+    relaxSculpt: () => {
+      const mesh = sculptMeshRef.current;
+      if (!mesh || propsRef.current.workspaceMode !== 'sculpt') return;
+      sculptUndoRef.current.push({ geo: mesh.geometry.clone(), base: new Float32Array(sculptBasePosRef.current ?? (mesh.geometry.attributes.position.array as Float32Array)) });
+      if (sculptUndoRef.current.length > 25) sculptUndoRef.current.shift();
+      globalRelax(mesh.geometry, sculptAdjRef.current, 3, 0.45);
+      sculptBasePosRef.current = new Float32Array(mesh.geometry.attributes.position.array as Float32Array);
+      if (hasActiveModifiers(propsRef.current.modifiers)) applyModifierStack(mesh.geometry, sculptBasePosRef.current, propsRef.current.modifiers);
       propsRef.current.onUndoCountChange(sculptUndoRef.current.length);
       computeAndEmitStats();
     },
     resetSculpt: () => {
       const mesh = sculptMeshRef.current;
       if (!mesh || !sculptOriginalPosRef.current) return;
-      sculptBasePosRef.current = new Float32Array(sculptOriginalPosRef.current);
+      if (sculptOriginalGeoRef.current) {
+        mesh.geometry.dispose();
+        mesh.geometry = sculptOriginalGeoRef.current.clone();
+        if (sculptWireRef.current) sculptWireRef.current.geometry = mesh.geometry;
+        sculptAdjRef.current = buildAdjacency(mesh.geometry);
+      }
+      sculptBasePosRef.current = new Float32Array(mesh.geometry.attributes.position.array as Float32Array);
       sculptUndoRef.current = [];
       applyModifierStack(mesh.geometry, sculptBasePosRef.current, propsRef.current.modifiers);
       propsRef.current.onUndoCountChange(0);
@@ -224,7 +266,8 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
     const d = 130;
     keyLight.shadow.camera.left = -d; keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d; keyLight.shadow.camera.bottom = -d;
-    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.6;
     scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.75);
@@ -287,10 +330,61 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
     };
 
     const activeTouchIds = new Set<number>();
+    const touchPts = new Map<number, { x: number; y: number }>();
+    let twoFingerActive = false;
+    let tfPrevMid = { x: 0, y: 0 };
+    let tfPrevDist = 0;
+    let tfPrevAngle = 0;
+
+    const twoFingerMetrics = () => {
+      const pts = Array.from(touchPts.values());
+      const [a, b] = pts;
+      return {
+        mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+        angle: Math.atan2(b.y - a.y, b.x - a.x),
+      };
+    };
+
+    const orbitByPixels = (dx: number, dy: number) => {
+      const h = dom.clientHeight || 1;
+      const offset = camera.position.clone().sub(controls.target);
+      const sph = new THREE.Spherical().setFromVector3(offset);
+      sph.theta -= (2 * Math.PI * dx) / h;
+      sph.phi -= (2 * Math.PI * dy) / h;
+      sph.phi = Math.max(0.05, Math.min(Math.PI - 0.05, sph.phi));
+      offset.setFromSpherical(sph);
+      camera.position.copy(controls.target).add(offset);
+      camera.lookAt(controls.target);
+    };
+
+    const panByPixels = (dx: number, dy: number) => {
+      const h = dom.clientHeight || 1;
+      const dist = camera.position.distanceTo(controls.target);
+      const worldPerPx = (2 * dist * Math.tan(((camera.fov * Math.PI) / 180) / 2)) / h;
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+      const shift = right.multiplyScalar(-dx * worldPerPx).add(up.multiplyScalar(dy * worldPerPx));
+      camera.position.add(shift);
+      controls.target.add(shift);
+    };
     let sculptPointerId = -1;
     let sculptPointerType = '';
     let lastPenInfo: PenInfo = { penDetected: false, pressure: 0, drawing: false, pointerType: '' };
     let penDetected = false;
+
+    // Stroke spacing state (evenly spaced dabs along the pointer path)
+    let lastDabPoint: THREE.Vector3 | null = null;
+    let lastDabNormal = new THREE.Vector3(0, 0, 1);
+    let lastScreen = { x: 0, y: 0 };
+    let strokeStartTime = 0;
+    let strokeMoved = false;
+
+    // Move / Grab state
+    let grab: GrabState | null = null;
+    let grabPlane = new THREE.Plane();
+    let grabStartWorld = new THREE.Vector3();
+    let grabHitLocalX = 0;
 
     const emitPenInfo = (info: Partial<PenInfo>) => {
       const next = { ...lastPenInfo, ...info, penDetected };
@@ -302,7 +396,6 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
       propsRef.current.onPenInfo?.(next);
     };
 
-    // Pressure 0..1; mouse and devices reporting 0 fall back to 0.5
     const readPressure = (ev: PointerEvent) => {
       if (ev.pointerType === 'mouse') return 0.5;
       const pr = ev.pressure;
@@ -319,25 +412,26 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
       return { strength, radius, pressure: pr };
     };
 
-    // Should this pointer sculpt (vs. orbit)?
-    const wantsSculpt = (ev: PointerEvent) => {
+    // Touch gesture model (Nomad / ZBrush style):
+    //  - pen: always sculpts (palm rejection keeps fingers from sculpting)
+    //  - 1 finger on model: sculpt; 1 finger on empty background: orbit
+    //  - 2 fingers: orbit / pinch / pan
+    //  - sculptPointerMode 'orbit' = pure viewing (quick toggle)
+    const wantsSculpt = (ev: PointerEvent, hit: THREE.Intersection | null) => {
       const p = propsRef.current;
       if (p.workspaceMode !== 'sculpt') return false;
-      if (ev.pointerType === 'pen') return true; // Apple Pencil always sculpts in ZBrush mode
-      if (ev.pointerType === 'touch') {
-        if (p.penOnlySculpt) return false; // palm rejection: fingers orbit / pinch / pan
-        return p.sculptPointerMode === 'draw';
-      }
-      // mouse: left button sculpts unless Orbit mode is chosen
-      return p.sculptPointerMode === 'draw';
+      if (ev.pointerType === 'pen') return !!hit;
+      if (p.sculptPointerMode === 'orbit') return false;
+      if (ev.pointerType === 'touch' && p.penOnlySculpt) return false;
+      return !!hit;
     };
 
     const updateCursor = (hit: THREE.Intersection | null, ev?: PointerEvent) => {
       const ring = cursorRingRef.current;
       if (!ring) return;
       const p = propsRef.current;
-      const allowed = ev ? wantsSculpt(ev) || (p.workspaceMode === 'sculpt' && ev.pointerType === 'pen') : p.sculptPointerMode === 'draw';
-      if (!hit || p.workspaceMode !== 'sculpt' || !allowed) {
+      if (!hit || p.workspaceMode !== 'sculpt') { ring.visible = false; return; }
+      if (ev && ev.pointerType !== 'pen' && (p.sculptPointerMode === 'orbit' || (ev.pointerType === 'touch' && p.penOnlySculpt))) {
         ring.visible = false;
         return;
       }
@@ -348,68 +442,155 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
       ring.lookAt(ring.position.clone().add(normal));
     };
 
-    const doStroke = (hit: THREE.Intersection, ev: PointerEvent) => {
+    const hitNormalLocal = (hit: THREE.Intersection) =>
+      hit.face ? hit.face.normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
+
+    const syncBase = () => {
       const mesh = sculptMeshRef.current;
       if (!mesh || !sculptBasePosRef.current) return;
-      const p = propsRef.current;
-      const b = brushFor(ev);
-      const localPt = mesh.worldToLocal(hit.point.clone());
-      const localNorm = hit.face ? hit.face.normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
-      applySculptStroke(
-        mesh.geometry,
-        sculptAdjRef.current,
-        localPt,
-        localNorm,
-        p.sculptBrush,
-        b.radius,
-        b.strength,
-        p.symmetryX
-      );
-      if (!hasActiveModifiers(p.modifiers)) {
+      if (!hasActiveModifiers(propsRef.current.modifiers)) {
         sculptBasePosRef.current.set(mesh.geometry.attributes.position.array as Float32Array);
       }
-      if (p.stressMode) {
-        paintStressHeatmap(mesh.geometry, mesh.position, new THREE.Vector3(0, 35, 0), new THREE.Vector3(0, -35, 0), p.stressMetrics);
+      if (propsRef.current.stressMode) {
+        paintStressHeatmap(mesh.geometry, mesh.position, new THREE.Vector3(0, 35, 0), new THREE.Vector3(0, -35, 0), propsRef.current.stressMetrics);
       }
+    };
+
+    const dabAt = (hit: THREE.Intersection, ev: PointerEvent) => {
+      const mesh = sculptMeshRef.current;
+      if (!mesh) return;
+      const p = propsRef.current;
+      const b = brushFor(ev);
+      applySculptDab(mesh.geometry, sculptAdjRef.current, mesh.worldToLocal(hit.point.clone()), hitNormalLocal(hit), p.sculptBrush, b.radius, b.strength, p.symmetryX);
+    };
+
+    /** Places dabs evenly (spacing = 0.25 * radius) between the last dab and the new hit. */
+    const strokeTo = (hit: THREE.Intersection, ev: PointerEvent) => {
+      const mesh = sculptMeshRef.current;
+      if (!mesh) return;
+      const b = brushFor(ev);
+      const spacing = Math.max(0.35, b.radius * 0.25);
+      const cur = hit.point.clone();
+      const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize() : new THREE.Vector3(0, 0, 1);
+      if (lastDabPoint) {
+        const dist = lastDabPoint.distanceTo(cur);
+        const steps = Math.floor(dist / spacing);
+        for (let k = 1; k <= steps; k++) {
+          const t = (k * spacing) / dist;
+          const pt = lastDabPoint.clone().lerp(cur, t);
+          const nn = lastDabNormal.clone().lerp(n, t).normalize();
+          const fake = { point: pt, face: { normal: nn.clone().transformDirection(new THREE.Matrix4().copy(mesh.matrixWorld).invert()) } } as unknown as THREE.Intersection;
+          dabAt(fake, ev);
+          lastDabPoint = pt.clone();
+        }
+        if (steps > 0) lastDabNormal = n.clone();
+        // if nothing placed yet, keep lastDabPoint
+        if (dist >= spacing) { lastDabPoint = cur.clone(); lastDabNormal = n.clone(); }
+      } else {
+        dabAt(hit, ev);
+        lastDabPoint = cur.clone();
+        lastDabNormal = n.clone();
+      }
+      syncBase();
+    };
+
+    const cameraPlanePoint = (ev: PointerEvent, plane: THREE.Plane) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const out = new THREE.Vector3();
+      return raycaster.ray.intersectPlane(plane, out) ? out : null;
     };
 
     const dom = renderer.domElement;
 
-    // Capture phase: decide before OrbitControls (bubble phase) sees the event.
+    const pushUndo = () => {
+      const mesh = sculptMeshRef.current;
+      if (!mesh) return;
+      sculptUndoRef.current.push({ geo: mesh.geometry.clone(), base: new Float32Array(sculptBasePosRef.current ?? (mesh.geometry.attributes.position.array as Float32Array)) });
+      if (sculptUndoRef.current.length > 25) sculptUndoRef.current.shift();
+      propsRef.current.onUndoCountChange(sculptUndoRef.current.length);
+    };
+
+    const restoreLastUndo = () => {
+      const mesh = sculptMeshRef.current;
+      if (!mesh || sculptUndoRef.current.length === 0) return;
+      const prev = sculptUndoRef.current.pop()!;
+      const arr = mesh.geometry.attributes.position.array as Float32Array;
+      const src = prev.geo.attributes.position.array as Float32Array;
+      if (arr.length === src.length) arr.set(src);
+      mesh.geometry.attributes.position.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      if (sculptBasePosRef.current && sculptBasePosRef.current.length === prev.base.length) sculptBasePosRef.current.set(prev.base);
+      propsRef.current.onUndoCountChange(sculptUndoRef.current.length);
+    };
+
+    const cancelStrokeForGesture = () => {
+      if (!isSculptingRef.current) return;
+      // Accidental first-touch dab: if the 2nd finger arrived within 120ms and the finger barely moved, undo it.
+      if (performance.now() - strokeStartTime < 120 && !strokeMoved) restoreLastUndo();
+      isSculptingRef.current = false;
+      sculptPointerId = -1;
+      grab = null;
+      lastDabPoint = null;
+    };
+
     const onPointerDown = (ev: PointerEvent) => {
       if (ev.pointerType === 'pen') penDetected = true;
-      if (ev.pointerType === 'touch') activeTouchIds.add(ev.pointerId);
+      if (ev.pointerType === 'touch') {
+        activeTouchIds.add(ev.pointerId);
+        touchPts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      }
       if (propsRef.current.workspaceMode !== 'sculpt') return;
 
-      if (isSculptingRef.current) {
-        // Palm / extra finger landing during a pen or sculpt stroke: ignore it, keep orbit locked.
-        if (ev.pointerId !== sculptPointerId) {
-          controls.enabled = false;
-          ev.stopPropagation();
+      if (ev.pointerType === 'touch' && activeTouchIds.size >= 2) {
+        // 2nd finger: stop sculpting and let OrbitControls handle orbit / pinch / pan
+        cancelStrokeForGesture();
+        controls.enabled = false; // we drive the two-finger gesture ourselves
+        if (touchPts.size >= 2) {
+          const m = twoFingerMetrics();
+          twoFingerActive = true;
+          tfPrevMid = m.mid; tfPrevDist = m.dist; tfPrevAngle = m.angle;
         }
+        ev.stopPropagation();
         return;
       }
 
+      if (isSculptingRef.current) {
+        if (ev.pointerId !== sculptPointerId && ev.pointerType !== 'pen') ev.stopPropagation();
+        return;
+      }
+      // Palm resting while the pencil is hovering/drawing is ignored by penOnly; palm during pen stroke handled above.
+
       if (ev.button !== 0 && ev.pointerType !== 'touch') return;
-      if (!wantsSculpt(ev)) return;
-      // Second finger while orbiting should pinch-zoom, not sculpt
-      if (ev.pointerType === 'touch' && activeTouchIds.size > 1) return;
       const hit = getHit(ev);
-      if (!hit) return;
+      if (!wantsSculpt(ev, hit) || !hit) return; // empty background -> OrbitControls orbits
 
       isSculptingRef.current = true;
       sculptPointerId = ev.pointerId;
       sculptPointerType = ev.pointerType;
+      strokeStartTime = performance.now();
+      strokeMoved = false;
+      lastScreen = { x: ev.clientX, y: ev.clientY };
       controls.enabled = false;
-      // Only capture real hardware pointers; synthetic events have no active pointer id.
+      ev.stopPropagation(); // keep OrbitControls from also starting
       if (ev.isTrusted) { try { dom.setPointerCapture(ev.pointerId); } catch { /* ignore */ } }
-      if (sculptMeshRef.current) {
-        const snap = new Float32Array(sculptMeshRef.current.geometry.attributes.position.array as Float32Array);
-        sculptUndoRef.current.push(snap);
-        if (sculptUndoRef.current.length > 25) sculptUndoRef.current.shift();
-        propsRef.current.onUndoCountChange(sculptUndoRef.current.length);
+      pushUndo();
+
+      const mesh = sculptMeshRef.current!;
+      if (propsRef.current.sculptBrush === 'move') {
+        const local = mesh.worldToLocal(hit.point.clone());
+        grabHitLocalX = local.x;
+        grab = beginMoveGrab(mesh.geometry, local, brushFor(ev).radius * 1.25, propsRef.current.symmetryX);
+        const camDir = new THREE.Vector3();
+        camera.getWorldDirection(camDir);
+        grabPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir.negate(), hit.point);
+        grabStartWorld = hit.point.clone();
+      } else {
+        lastDabPoint = null;
+        strokeTo(hit, ev);
       }
-      doStroke(hit, ev);
       updateCursor(hit, ev);
       emitPenInfo({ pressure: readPressure(ev), drawing: true, pointerType: ev.pointerType });
     };
@@ -419,18 +600,56 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
       if (ev.pointerType === 'pen') penDetected = true;
       if (p.workspaceMode !== 'sculpt') { updateCursor(null); return; }
 
+      if (ev.pointerType === 'touch' && touchPts.has(ev.pointerId)) touchPts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+
+      if (twoFingerActive && touchPts.size >= 2) {
+        const m = twoFingerMetrics();
+        const dx = m.mid.x - tfPrevMid.x, dy = m.mid.y - tfPrevMid.y;
+        let dA = m.angle - tfPrevAngle;
+        if (dA > Math.PI) dA -= 2 * Math.PI;
+        if (dA < -Math.PI) dA += 2 * Math.PI;
+        const ratio = m.dist / tfPrevDist;
+        // Twist (rotate fingers) or clearly parallel motion -> pan; otherwise two-finger drag -> orbit
+        const parallel = Math.abs(dA) < 0.035;
+        if (parallel && Math.abs(ratio - 1) < 0.015) panByPixels(dx, dy);
+        else orbitByPixels(dx, dy);
+        if (Math.abs(ratio - 1) > 0.002) {
+          const offset = camera.position.clone().sub(controls.target);
+          const len = Math.max(controls.minDistance, Math.min(controls.maxDistance, offset.length() / ratio));
+          camera.position.copy(controls.target).add(offset.setLength(len));
+        }
+        tfPrevMid = m.mid; tfPrevDist = m.dist; tfPrevAngle = m.angle;
+        controls.update();
+        return;
+      }
+
       if (isSculptingRef.current) {
-        if (ev.pointerId !== sculptPointerId) return; // ignore palm movement mid-stroke
-        // Use coalesced samples so fast Apple Pencil strokes stay continuous
+        if (ev.pointerId !== sculptPointerId) return;
+        if (ev.pointerType === 'touch' && activeTouchIds.size >= 2) return;
+        if (Math.hypot(ev.clientX - lastScreen.x, ev.clientY - lastScreen.y) > 4) strokeMoved = true;
+
+        if (p.sculptBrush === 'move' && grab) {
+          const mesh = sculptMeshRef.current;
+          const wp = cameraPlanePoint(ev, grabPlane);
+          if (mesh && wp) {
+            const deltaWorld = wp.clone().sub(grabStartWorld);
+            const inv = new THREE.Matrix3().setFromMatrix4(mesh.matrixWorld).invert();
+            const deltaLocal = deltaWorld.applyMatrix3(inv);
+            applyMoveGrab(mesh.geometry, grab, deltaLocal, grabHitLocalX, p.symmetryX, p.brushStrength);
+            syncBase();
+          }
+          return;
+        }
+
         let samples: PointerEvent[] = [ev];
         try {
           const co = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
           if (co && co.length > 0) samples = co;
         } catch { /* ignore */ }
         let lastHit: THREE.Intersection | null = null;
-        for (const s of samples) {
-          const h = getHit(s);
-          if (h) { doStroke(h, s); lastHit = h; }
+        for (const smp of samples) {
+          const h = getHit(smp);
+          if (h) { strokeTo(h, smp); lastHit = h; }
         }
         updateCursor(lastHit ?? getHit(ev), ev);
         emitPenInfo({ pressure: readPressure(ev), drawing: true, pointerType: ev.pointerType });
@@ -443,10 +662,25 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
     };
 
     const endStroke = (ev: PointerEvent) => {
-      if (ev.pointerType === 'touch') activeTouchIds.delete(ev.pointerId);
-      if (!isSculptingRef.current || ev.pointerId !== sculptPointerId) return;
+      if (ev.pointerType === 'touch') { activeTouchIds.delete(ev.pointerId); touchPts.delete(ev.pointerId); }
+      if (twoFingerActive && touchPts.size < 2) {
+        twoFingerActive = false;
+        controls.enabled = true;
+      }
+      if (!isSculptingRef.current || ev.pointerId !== sculptPointerId) {
+        if (activeTouchIds.size === 0 && !isSculptingRef.current) controls.enabled = true;
+        return;
+      }
       isSculptingRef.current = false;
       sculptPointerId = -1;
+      // Unfold any triangles the Move/Grab stroke folded over (prevents dark crack artifacts)
+      if (grab && sculptMeshRef.current && sculptUndoRef.current.length > 0) {
+        const before = sculptUndoRef.current[sculptUndoRef.current.length - 1].geo.attributes.position.array as Float32Array;
+        const g = sculptMeshRef.current.geometry;
+        if (before.length === g.attributes.position.array.length && unfoldFlippedFaces(g, sculptAdjRef.current, before) > 0) syncBase();
+      }
+      grab = null;
+      lastDabPoint = null;
       controls.enabled = true;
       computeAndEmitStats();
       emitPenInfo({ pressure: 0, drawing: false, pointerType: sculptPointerType });
@@ -534,6 +768,7 @@ export const Viewport3D = forwardRef<ViewportHandle, Viewport3DProps>((props, re
       sculptAdjRef.current = buildAdjacency(geo);
       const orig = new Float32Array(geo.attributes.position.array as Float32Array);
       sculptOriginalPosRef.current = orig;
+      sculptOriginalGeoRef.current = geo.clone();
       sculptBasePosRef.current = new Float32Array(orig);
       sculptUndoRef.current = [];
       props.onUndoCountChange(0);

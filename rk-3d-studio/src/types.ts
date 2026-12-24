@@ -8,7 +8,7 @@ export type WorkspaceMode = 'sculpt' | 'max';
 export type SculptBaseId = 'bust' | 'sphere' | 'torus' | 'cad';
 export type CadModelId = 'magsafe' | 'headphone' | 'enclosure' | 'gear';
 
-export type SculptBrush = 'clay' | 'carve' | 'smooth' | 'inflate' | 'flatten';
+export type SculptBrush = 'move' | 'clay' | 'carve' | 'smooth' | 'inflate' | 'flatten';
 export type SculptShader = 'redwax' | 'grayclay' | 'pbr';
 
 export type ViewMode = 'solid' | 'wireframe' | 'xray' | 'blueprint';

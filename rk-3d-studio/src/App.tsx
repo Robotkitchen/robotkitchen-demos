@@ -30,6 +30,9 @@ export default function App() {
   const [symmetryX, setSymmetryX] = useState<boolean>(true);
   const [sculptPointerMode, setSculptPointerMode] = useState<'draw' | 'orbit'>('draw');
   const [undoCount, setUndoCount] = useState<number>(0);
+  const [promptOpen, setPromptOpen] = useState<boolean>(false);
+  const [mobileInfoOpen, setMobileInfoOpen] = useState<boolean>(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState<boolean>(false);
 
   // Apple Pencil / stylus
   const [penOnlySculpt, setPenOnlySculpt] = useState<boolean>(false);
@@ -83,6 +86,12 @@ export default function App() {
   };
 
   const fmtDim = (mm: number) => (unit === 'mm' ? mm.toFixed(1) : (mm / 25.4).toFixed(2));
+
+  const handleSubdivide = () => {
+    const r = vpRef.current?.subdivideSculpt();
+    if (r === 'limit') showToast(L.subdivideLimit);
+    else if (r === 'ok') showToast(L.subdivideDone);
+  };
 
   const handleParamChange = (key: string, val: number) => {
     setParamsByModel((prev) => ({ ...prev, [cadModel]: { ...prev[cadModel], [key]: val } }));
@@ -166,7 +175,11 @@ export default function App() {
           </button>
         </div>
 
-        <form className="prompt-form" onSubmit={(e) => { e.preventDefault(); handleApplyPrompt(); }}>
+        <button type="button" data-testid="prompt-toggle" className={'pill-btn prompt-toggle' + (promptOpen ? ' active' : '')} onClick={() => setPromptOpen((v) => !v)} aria-label={L.promptToggle}>
+          <Sparkles size={14} /> <span>{L.promptToggle}</span>
+        </button>
+
+        <form className={'prompt-form' + (promptOpen ? ' mobile-open' : '')} onSubmit={(e) => { e.preventDefault(); handleApplyPrompt(); }}>
           <Sparkles size={14} color="#f59e0b" />
           <input className="prompt-input" value={promptText} onChange={(e) => setPromptText(e.target.value)} placeholder={L.promptPlaceholder} aria-label="Prompt" />
           <button type="submit" className="prompt-submit">{L.promptRun}</button>
@@ -208,7 +221,14 @@ export default function App() {
             onUndoCountChange={setUndoCount}
           />
 
-          <div className="vp-top-left">
+          <button type="button" data-testid="mobile-info-pill" className={'mobile-info-pill' + (mobileInfoOpen ? ' open' : '')} onClick={() => setMobileInfoOpen((v) => !v)}>
+            ⓘ {L.infoPill}{workspaceMode === 'sculpt' ? ' · ✎ ' + Math.round(penInfo.pressure * 100) + '%' : ''}
+          </button>
+          <button type="button" data-testid="mobile-tools-pill" className={'mobile-tools-pill' + (mobileToolsOpen ? ' open' : '')} onClick={() => setMobileToolsOpen((v) => !v)}>
+            <Grid size={12} /> {L.viewPill}
+          </button>
+
+          <div className={'vp-top-left' + (mobileToolsOpen ? ' mobile-open' : '')}>
             <div className="vp-bar">
               {(['persp', 'top', 'front', 'left'] as CameraPreset[]).map((c) => (
                 <button key={c} type="button" className="vp-mini-btn" onClick={() => vpRef.current?.setCameraPreset(c)}>
@@ -225,7 +245,7 @@ export default function App() {
 
           {statusMsg && <div className="vp-status-toast">{statusMsg}</div>}
 
-          <div className="vp-hud">
+          <div className={'vp-hud' + (mobileInfoOpen ? ' mobile-open' : '')}>
             <div className="hud-row"><span className="hud-k">{L.hudDims}</span><span className="hud-v">{fmtDim(stats.lengthMm)}×{fmtDim(stats.widthMm)}×{fmtDim(stats.heightMm)} {unit}</span></div>
             <div className="hud-row"><span className="hud-k">{L.hudVol}</span><span className="hud-v">{stats.volumeCm3} cm³</span></div>
             <div className="hud-row"><span className="hud-k">{L.hudMass} ({matSpec.id})</span><span className="hud-v">{stats.massG} g</span></div>
@@ -234,7 +254,7 @@ export default function App() {
           </div>
 
           {workspaceMode === 'sculpt' && (
-            <div className={'pencil-badge' + (penInfo.penDetected ? ' detected' : '')} data-testid="pencil-badge">
+            <div className={'pencil-badge' + (penInfo.penDetected ? ' detected' : '') + (mobileInfoOpen ? ' mobile-open' : '')} data-testid="pencil-badge">
               <div className="pencil-badge-title">
                 <span className="pencil-dot" />
                 {penInfo.penDetected ? L.pencilDetected : L.pencilReady}
@@ -270,7 +290,7 @@ export default function App() {
           )}
 
           <div className="vp-bottom-dock">
-            <div className="vp-bar">
+            <div className={'vp-bar view-modes' + (mobileToolsOpen ? ' mobile-open' : '')}>
               {(['solid', 'wireframe', 'xray', 'blueprint'] as ViewMode[]).map((vm) => (
                 <button key={vm} type="button" className={'vp-mini-btn ' + (viewMode === vm ? 'active' : '')} onClick={() => setViewMode(vm)}>
                   {vm === 'solid' ? L.viewSolid : vm === 'wireframe' ? L.viewWire : vm === 'xray' ? L.viewXray : L.viewBlue}
@@ -279,12 +299,9 @@ export default function App() {
             </div>
 
             {workspaceMode === 'sculpt' ? (
-              <div className="vp-bar" style={{ gap: 4 }}>
-                <button type="button" className={'vp-mini-btn ' + (sculptPointerMode === 'draw' ? 'active' : '')} onClick={() => setSculptPointerMode('draw')}>
-                  <Brush size={12} /> {L.modeDraw}
-                </button>
-                <button type="button" className={'vp-mini-btn ' + (sculptPointerMode === 'orbit' ? 'active' : '')} onClick={() => setSculptPointerMode('orbit')}>
-                  <Move3d size={12} /> {L.modeOrbit}
+              <div className="vp-bar sculpt-quick" style={{ gap: 4 }}>
+                <button type="button" data-testid="finger-mode-toggle" className={'vp-mini-btn ' + (sculptPointerMode === 'orbit' ? 'active' : '')} onClick={() => setSculptPointerMode((m) => (m === 'draw' ? 'orbit' : 'draw'))} title={sculptPointerMode === 'draw' ? L.fingerSculpt : L.fingerOrbit}>
+                  {sculptPointerMode === 'draw' ? <Brush size={12} /> : <Move3d size={12} />} {sculptPointerMode === 'draw' ? L.fingerSculpt : L.fingerOrbit}
                 </button>
                 <button type="button" className="vp-mini-btn" disabled={undoCount === 0} onClick={() => vpRef.current?.undoSculpt()} title={L.undo}>
                   <Undo2 size={12} /> {undoCount > 0 ? '(' + undoCount + ')' : ''}
@@ -316,6 +333,28 @@ export default function App() {
             </button>
           </div>
 
+          {workspaceMode === 'sculpt' && activeTab === 'design' && (
+            <div className="mobile-sculpt-strip" data-testid="mobile-sculpt-strip">
+              <div className="mss-brushes">
+                {([['move', L.brushMove], ['clay', L.brushClay], ['carve', L.brushCarve], ['smooth', L.brushSmooth], ['inflate', L.brushInflate], ['flatten', L.brushFlatten]] as [SculptBrush, string][]).map(([id, label]) => (
+                  <button key={id} type="button" data-testid={'mbrush-' + id} className={'mss-brush' + (sculptBrush === id ? ' active' : '')} onClick={() => setSculptBrush(id)}><span className="mss-zh">{label.split(' ')[0]}</span>{label.includes(' ') ? ' ' : ''}<span className="mss-en">{label.split(' ').slice(1).join(' ')}</span></button>
+                ))}
+              </div>
+              <div className="mss-sliders">
+                <label><span>{L.brushRadiusShort} <b>{brushRadius}</b></span><input type="range" min={4} max={38} step={1} value={brushRadius} onChange={(e) => setBrushRadius(Number(e.target.value))} /></label>
+                <label><span>{L.brushStrengthShort} <b>{Math.round(brushStrength * 100)}%</b></span><input type="range" min={0.05} max={1.0} step={0.05} value={brushStrength} onChange={(e) => setBrushStrength(Number(e.target.value))} /></label>
+              </div>
+              <div className="mss-actions">
+                <button type="button" className={'mss-act' + (symmetryX ? ' on' : '')} onClick={() => setSymmetryX((v) => !v)}>{L.symmetryShort}</button>
+                <button type="button" className="mss-act" disabled={undoCount === 0} onClick={() => vpRef.current?.undoSculpt()}><Undo2 size={12} /> {L.undo}</button>
+                <button type="button" className="mss-act" data-testid="m-subdivide" onClick={handleSubdivide}>{L.subdivide}</button>
+                <button type="button" className="mss-act" data-testid="m-relax" onClick={() => vpRef.current?.relaxSculpt()}>{L.relax}</button>
+                <button type="button" className="mss-act" onClick={() => setSculptShader((sh) => (sh === 'redwax' ? 'grayclay' : sh === 'grayclay' ? 'pbr' : 'redwax'))}>
+                  {sculptShader === 'redwax' ? L.shaderRedwax : sculptShader === 'grayclay' ? L.shaderGrayclay : L.shaderPbr}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="inspector-scroll">
             <div className="chip-row">
               {L.chips.map((c) => (
@@ -351,7 +390,7 @@ export default function App() {
                     <button type="button" className={'toggle-pill ' + (symmetryX ? 'on' : '')} onClick={() => setSymmetryX((s) => !s)}>{L.symmetryX}: {symmetryX ? 'ON' : 'OFF'}</button>
                   </div>
                   <div className="grid-2">
-                    {([['clay', L.brushClay], ['carve', L.brushCarve], ['smooth', L.brushSmooth], ['inflate', L.brushInflate], ['flatten', L.brushFlatten]] as [SculptBrush, string][]).map(([id, label]) => (
+                    {([['move', L.brushMove], ['clay', L.brushClay], ['carve', L.brushCarve], ['smooth', L.brushSmooth], ['inflate', L.brushInflate], ['flatten', L.brushFlatten]] as [SculptBrush, string][]).map(([id, label]) => (
                       <button key={id} type="button" className={'choice-btn ' + (sculptBrush === id ? 'active' : '')} onClick={() => setSculptBrush(id)}><Brush size={12} /> {label}</button>
                     ))}
                   </div>
@@ -362,6 +401,10 @@ export default function App() {
                   <div className="slider-row">
                     <div className="slider-header"><span>{L.brushStrength}</span><span className="slider-val">{Math.round(brushStrength * 100)}%</span></div>
                     <input type="range" min={0.05} max={1.0} step={0.05} value={brushStrength} onChange={(e) => setBrushStrength(Number(e.target.value))} />
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button type="button" className="pill-btn" data-testid="subdivide-btn" onClick={handleSubdivide}>{L.subdivideMesh}</button>
+                    <button type="button" className="pill-btn" data-testid="relax-btn" onClick={() => vpRef.current?.relaxSculpt()}>{L.relaxMesh}</button>
                   </div>
                   <div style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.45 }}>{L.sculptTip}</div>
                 </div>
