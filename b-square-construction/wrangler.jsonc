@@ -1,0 +1,16 @@
+{
+  // B Square General Construction Corp. demo — https://bsquare.robotkitchen.us
+  // Dedicated Worker + static assets, same pattern as other RK subdomain apps. Does not touch demos.robotkitchen.us or robotkitchen.us.
+  "name": "rk-bsquare-demo",
+  "account_id": "4c8c20c96e9fb07da3f4d454bbbf1c66",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "bsquare.robotkitchen.us", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./site",
+    "not_found_handling": "single-page-application"
+  }
+}
